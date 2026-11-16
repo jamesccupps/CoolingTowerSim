@@ -614,14 +614,14 @@ function PID(kp,ki,omin,omax,rev){return {kp:kp,ki:ki,omin:omin,omax:omax,rev:re
   step:function(sp,m,dt){
     var e=this.rev?(m-sp):(sp-m);
     var iCand=this.i+e*dt;
-    var raw=this.kp*e+this.ki*iCand;
+    var raw=(this.bias||0)+this.kp*e+this.ki*iCand;
     var c=Math.max(this.omin,Math.min(this.omax,raw));
     if(!((c>=this.omax&&e>0)||(c<=this.omin&&e<0))) this.i=iCand;   // commit unless saturated in error direction
-    return Math.max(this.omin,Math.min(this.omax,this.kp*e+this.ki*this.i));
+    return Math.max(this.omin,Math.min(this.omax,(this.bias||0)+this.kp*e+this.ki*this.i));
   },
   reset:function(){this.i=0;}};}
-// controller LOOP with a bias: the output starts at the bias, so seed the integrator to it
-function biasPID(kp,ki,omin,omax,rev,bias){var p=PID(kp,ki,omin,omax,rev); p.bias=bias; p.reset=function(){this.i=this.bias/this.ki;}; p.reset(); return p;}
+// controller LOOP: output = bias + P + I. The bias is its own term, so with IG 0 the loop is P-only and keeps it, as on the controller
+function biasPID(kp,ki,omin,omax,rev,bias){var p=PID(kp,ki,omin,omax,rev); p.bias=bias; return p;}
 var C={fan:PID(0.25,0.04,0,2,true),byp:PID(0.30,0.05,0,1,false),dp:PID(0.02,0.02,0.30,1,false),
        pumpSpeed:0,lead:0,lag:0,bypass:0,fanCell:[0,0],lagEnabled:false,tLeadSat:0,tBelow:0,ramp:0.5,oatLocked:false,
        // running-program state: loops (bias per the LOOP statements), pump alternation (SEQ 12 = P1 leads), timers in seconds
@@ -802,7 +802,8 @@ function step(){
   if(CFG.loadSource==='building'){ S.bld=buildingLoad(CFG.oat,CFG.wb); CFG.load=Math.round(S.bld.tons); }
   if(CFG.mode==='shutdown'){
     C.pumpSpeed=C.lead=C.lag=C.bypass=0; C.dp.reset();C.fan.reset();C.byp.reset();
-    C.pRun=[false,false]; C.pSpd=[0,0]; C.ctSS=[false,false]; C.fanCell=[0,0]; C.pDpI.i=0;   // program disable
+    C.pRun=[false,false]; C.pSpd=[0,0]; C.ctSS=[false,false]; C.fanCell=[0,0];   // program disable
+    C.pDpI.i=CFG.ppDpIKi>0?-C.pDpI.bias/CFG.ppDpIKi:0;   // the disable zeroes the inner DP loop: it restarts from 0, not its bias
     for(var ps=0;ps<2;ps++){ C.pOnT[ps]=0; C.pOffT[ps]+=DT*60; }
     makeupControl(); plantStep(); return;                    // no flow: the towers drain back to the basins, levels keep integrating
   }
@@ -1181,7 +1182,7 @@ function setSeq(s){
   if(s==='prog'&&CFG.seq!=='prog'){                          // bumpless: pick up the running pump and speed
     C.seq=(CFG.pump==='CTP-2')?21:12; var l=(C.seq===21)?1:0;
     C.pRun=[l===0,l===1]; C.pOnT=[l===0?1e6:0,l===1?1e6:0]; C.pOffT=[l===0?0:1e6,l===1?0:1e6];
-    C.pSpd=[l===0?C.pumpSpeed:0,l===1?C.pumpSpeed:0]; C.pDpI.i=C.pumpSpeed*100/CFG.ppDpIKi; C.hold=0;
+    C.pSpd=[l===0?C.pumpSpeed:0,l===1?C.pumpSpeed:0]; C.pDpI.i=CFG.ppDpIKi>0?(C.pumpSpeed*100-C.pDpI.bias)/CFG.ppDpIKi:0; C.hold=0;
   }
   CFG.seq=s;
   var pp=(s==='prog');
@@ -1391,6 +1392,8 @@ function rhFromDp(Tf,Tdf){                                 // Magnus: °F dry-bu
 }
 function paintWxStatus(){var s=document.getElementById('wx_status'); if(s)s.textContent=WX.status;}
 function applyWx(oatF,rh,dpF,src,stamp){
+  if(!Number.isFinite(oatF)||!Number.isFinite(rh))throw new Error(src+' sent no usable temperature/humidity');   // the fetch chain catches it: fallback, then manual
+  if(!Number.isFinite(dpF))dpF=null;
   CFG.oat=oatF; CFG.wb=wbStull(oatF,rh);
   if(SLIDER_REFRESH.oat)SLIDER_REFRESH.oat();
   if(SLIDER_REFRESH.wb)SLIDER_REFRESH.wb();

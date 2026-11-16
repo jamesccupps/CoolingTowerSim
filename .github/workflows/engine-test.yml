@@ -1,0 +1,22 @@
+name: Engine test
+
+# Runs the simulator's engine headless: the default plant for a simulated day, then every
+# slider at its minimum and maximum followed by a controller reset. No dependencies.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node tests/engine_test.js index.html

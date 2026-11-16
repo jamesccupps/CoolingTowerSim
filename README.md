@@ -59,6 +59,8 @@ Known limits:
 
 Vanilla HTML / CSS / JavaScript — no frameworks, no build, no dependencies. A single file you can read top to bottom.
 
+`tests/engine_test.js` runs the engine headless with Node (no dependencies): the default plant for a simulated day, then every slider at its minimum and maximum followed by a controller reset, checking the plant stays finite. CI runs it on every push (`node tests/engine_test.js index.html`).
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
