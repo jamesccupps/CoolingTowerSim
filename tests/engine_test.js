@@ -17,7 +17,9 @@ const a = html.indexOf('// ================= state =================');
 const b = html.indexOf('// ================= render =================');
 if (a < 0 || b < a) { console.error(`${page}: engine markers not found`); process.exit(2); }
 // The whole page script has to compile, not just the engine (a stray quote in a slider description breaks the page).
-const page_script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
+// It ends at the first </script> after it, as in a browser (the analytics beacon's tag follows it).
+const script_start = html.indexOf('<script>') + 8;
+const page_script = html.slice(script_start, html.indexOf('</script>', script_start));
 try { new vm.Script(page_script, {filename: 'page'}); } catch (e) { console.error(`FAIL the page script does not compile: ${e.message}`); process.exit(1); }
 const engine = new vm.Script(html.slice(a, b), {filename: 'engine'});
 function fresh() { const ctx = vm.createContext({}); engine.runInContext(ctx); return ctx; }
