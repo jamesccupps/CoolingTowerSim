@@ -162,7 +162,8 @@ hr.rule{height:2px;width:128px;background:linear-gradient(90deg,var(--info-bd),t
   <p>Press <b>Pause/Run</b> and let the sequence operate the plant, or take any actuator to <b>HAND</b> to override it (including over safeties). Watch the faceplate and the supply-temperature trend; use the <b>power draw</b> figure to weigh the energy cost of staging and setpoint choices.</p>
   <h4 style="color:var(--warn-tx)">Known limitations — read before drawing conclusions</h4>
   <ul class="limit">
-    <li><b>Deep cold is extrapolated.</b> The fit covers wet bulbs from the 40s to the 70s; the latest weeks added outdoor air down to ~30 °F, where the fans-off tower and the program held (above). Below that, the bypass in deep cold, freeze and the heat pumps' winter draw are provisional until a colder trend exists.</li>
+    <li><b>Deep cold is extrapolated.</b> The fit covers wet bulbs from the 40s to the 70s; the first cold weeks added outdoor air down to ~28 °F, where the fans-off tower held and the loop sat in the low 50s °F on the coldest windy nights. Below that, the bypass in deep cold, freeze and the heat pumps' winter draw are provisional until a colder trend exists.</li>
+    <li><b>Wind sets the fans-off tower.</b> With the fans off, wind through the open front adds air (fit on the fall, held out on the following weeks): the heat given up per °F runs ~65 % higher above 10 mph than in calm air. The fit uses an on-site weather station; a live feed from an open airport station reads windier.</li>
     <li><b>The tower is weak below ~400 gpm per cell.</b> It's fit on 460–1,000 gpm per cell. In two loss-of-flow events (200–400 gpm, fans high) the real cell still cooled 90–97 °F water to ~75 °F, and the model rejects only 40–70 % of that heat, so supply runs 10–12 °F warm there. The same regime covers a wide-open bypass. Fan speeds under 33 % (the program's floor dropped to 17 % in late October) move less air than their speed says: the model takes ~26 % off the airflow at 17 % and ~12 % at 30 % (fit to the newer data; held-out days within −0.1 °F).</li>
     <li><b>Basin levels:</b> the fill valve's stroke, the level sensor's lag and the 0.6–1.35″ day-to-day drift in CT-2's offset aren't modeled. Since mid-October CT-1's reading dips for moments, so in cold weather most real fills open near 16.65″ and stay short (~0.38″); the model opens at 16″, so its fills are fewer and fuller (a fixed early trip makes every fill short and overshoots the count). With the bypass open the real basins sit ~0.6″ higher than the model and fill less often.</li>
     <li><b>Loop resistance is fixed.</b> The 3rd-floor DP is a fixed function of flow, which suits this constant-flow building (no two-way valves at the loads), but the measured resistance drifts about ±8 % with load and weather (higher at light load) and the model doesn't follow it.</li>
@@ -538,8 +539,9 @@ var CFG={
   pumpMin:0.50, gpmFloor:700, freeze:38, oatLock:25, minCellFlow:459,  // pump min speed / GPM floor / basin freeze trip / single-cell OAT lockout / min per-cell tower flow (~50 % of the certified per-cell design flow: below it a wetted crossflow cell can wet unevenly and ice in freezing air -> FREEZE RISK)
   enLag:true, enBypass:true, enFreeze:true, enLowLimit:true, balancedFans:false,  // balancedFans: dual-mode fans run together at equal speed (parallel) instead of split-range lead/lag
   fanKnee:0.33, fanKneeC:0.36, fanKneeExp:0.45,   // below fanKnee a fan moves less air than its speed says; fit to ~2,800 steady fans-on polls after the fan floor dropped to ~17 % (even days, checked on odd)
+  windK:0.05,                                // wind through the open front adds to the fans-off natural draft, fanFloor x (1 + windK x mph); fit with fanFloor 0.062 on the fall fans-off trends (both cells), the following weeks held out
   loneFanLoss:0.15,                          // one wet cell only: fan airflow = (speed - this)/(1 - this), fit to the single-cell trends. Two cells (both fans together) need none
-  epsMax:0.556, fanExp:0.792, wlExp:1.11, wlRef:846, wlCap:1.07, fanFloor:0.079, apprMin:3.5, airCap:29.6, fanFixed:0.12, minLeave:43,  // tower e-NTU: design effectiveness, fan and water-loading exponents, water-loading gain cap, natural-draft airflow (a tower total shared by the wet cells), min approach, air-side (Merkel) cap per cell at full fan, per-fan fixed loss, cold-weather leaving floor. Fit to the fall trends; at the certified point (918 gpm/cell, 74 F WB, full fan) it leaves 85.5 F vs certified ~85
+  epsMax:0.556, fanExp:0.792, wlExp:1.11, wlRef:846, wlCap:1.07, fanFloor:0.062, apprMin:3.5, airCap:29.6, fanFixed:0.12, minLeave:43,  // tower e-NTU: design effectiveness, fan and water-loading exponents, water-loading gain cap, natural-draft airflow (a tower total shared by the wet cells), min approach, air-side (Merkel) cap per cell at full fan, per-fan fixed loss, cold-weather leaving floor. Fit to the fall trends; at the certified point (918 gpm/cell, 74 F WB, full fan) it leaves 85.5 F vs certified ~85
   cellSplit:1.089,                           // CT-1 / CT-2 flow with both risers open. Set on the return side (risers + hot-water distribution): the basins are coupled through the shared suction, which only sets the level offset
   kser:3.87e-5, kcell:2.0e-6, static:15, kdp:9.5/(980*980), cvByp:940, bypN:1.9,   // hydraulics: building-loop resistance, per-cell tower resistance, open-tower lift (tower branch only: the bypass skips it), 3rd-floor DP = kdp*Q^2, bypass Cv = cvByp*pos^bypN (valve + piping). Fit to the fall trends
   fanKp:0.25, fanKi:0.04, bypKp:0.30, bypKi:0.05, dpKp:0.02, dpKi:0.02,  // dp retuned for dt=0.1
@@ -564,7 +566,7 @@ var CFG={
   ct2LvlK:4.7e-6,                            // CT-2's basin rides above CT-1's by this x CT-2's draw^2 (in/gpm^2): the friction of its longer outlet run, ~1.1" at 480 gpm. The basins are coupled through the suction tee
   mkpT:70.5, mkpPlume:0.25,                  // makeup water temperature at the tie-in, and the share of makeup water the header supply sensor sees during a fill (it sits next to the tie-in): the reading drops mkpPlume x (supply - mkpT). 0 = sensor moved 10+ diameters downstream
   holdK:0.343,                               // water held on a cell's hot-water basin and fill, gal per gpm through it; it drains to the cold basin when the flow drops
-  load:450, wb:60, oat:73, mode:'dual', pump:'CTP-1', singleTower:'CT-1', leadTower:'CT-1',
+  load:450, wb:60, oat:73, wind:4, mode:'dual', pump:'CTP-1', singleTower:'CT-1', leadTower:'CT-1',
   // ---- weather-driven building load, fit to the Aug-Oct AHU and loop trends:
   // loop heat = a 24/7 floor + heat per compressor stage x stages running - heat-pump heating ----
   loadSource:'manual',                       // 'manual' = use the load slider; 'building' = compute from OAT/WB + schedule
@@ -682,7 +684,8 @@ function towerLeave(tin,qc,s,nWet){
   // airflow = speed x (1 - fanKneeC x (1 - speed/fanKnee)^fanKneeExp), ~26 % short at 17 %, ~12 % at 30 %.
   var sK=(s>0&&s<CFG.fanKnee)?s*(1-CFG.fanKneeC*Math.pow(1-s/CFG.fanKnee,CFG.fanKneeExp)):s;
   var sEff=((nWet||1)===1&&sK>0)?Math.max(0,(sK-CFG.loneFanLoss)/(1-CFG.loneFanLoss)):sK;
-  var G=Math.max(sEff,CFG.fanFloor/Math.max(1,nWet||1));     // airflow as a fraction of design
+  var nd=CFG.fanFloor*(1+CFG.windK*Math.max(0,CFG.wind||0)); // natural draft, more with wind
+  var G=Math.max(sEff,nd/Math.max(1,nWet||1));                // airflow as a fraction of design
   var ntu0=-Math.log(1-Math.min(0.95,CFG.epsMax));           // anchored: full fan + nominal flow -> design eps
   var ntu=ntu0*Math.pow(G,CFG.fanExp)*Math.min(CFG.wlCap,Math.pow(CFG.wlRef/Math.max(qc,1),CFG.wlExp));
   var eps=Math.max(0,Math.min(1-Math.exp(-ntu),0.98));       // Cr->0 evaporative limit
@@ -1231,7 +1234,8 @@ var TOWER_SPECS=[
   {key:'wlCap',label:'Water-load gain cap',min:1,max:2.5,step:0.01,dec:2,desc:'Most a lightly loaded cell can gain from the water-loading term. 1.0 = no gain below the reference flow (the old assumption); 1.07 fit to the Sept–Oct trends.'},
   {key:'wlRef',label:'Water-load ref',min:400,max:1200,step:1,unit:'gpm',desc:'Per-cell flow where the overload derate starts (catalog nominal 846 gpm; as-sold certified selection 918 gpm/cell).'},
   {key:'loneFanLoss',label:'Lone-cell fan loss',min:0,max:0.4,step:0.01,dec:2,desc:'With only one cell in service, its fan behaves as (speed − this)/(1 − this): it loses a slice of its air at low speed. 0.15, fit to the August–September single-cell trends (heat rejected at 33–45 % fan was 50 % over without it). Mechanism unknown: air through the idle neighbor, or the overloaded cell curtaining its inlet face. 0 = off.'},
-  {key:'fanFloor',label:'Natural-draft airflow (fans off)',min:0,max:0.4,step:0.001,dec:3,desc:'Airflow fraction with the fans OFF (stack/natural draft), for the whole tower — split across the wetted cells, because two wet cells with fans off reject the same heat as one (the unit sits against a wall, open only front and top). 0.079 with the fitted air-side cap (fans-off rejection ∝ this × the cap, fit to 31k fans-off Sept–Oct polls); it rises with wind (not modeled). Sets fans-off winter cooling.'},
+  {key:'fanFloor',label:'Natural-draft airflow (fans off)',min:0,max:0.4,step:0.001,dec:3,desc:'Airflow fraction with the fans OFF (stack/natural draft), for the whole tower — split across the wetted cells, because two wet cells with fans off reject the same heat as one (the unit sits against a wall, open only front and top). 0.062 in calm air, rising with wind (the next slider): fit to the fall fans-off polls with the air-side cap. Sets fans-off winter cooling.'},
+  {key:'windK',label:'Wind on the natural draft',min:0,max:0.3,step:0.005,dec:3,unit:'/mph',desc:'With the fans off, wind through the open front adds air: natural draft = the airflow above × (1 + this × wind in mph). 0.05, fit to the fall fans-off trends, where the heat given up per °F runs ~65 % higher above 10 mph than in calm air; December, held out, comes within +0.1 °F. 0 = no wind effect.'},
   {key:'apprMin',label:'Min approach to WB',min:0,max:12,step:0.5,unit:'°F',desc:'Closest the leaving water gets to wet-bulb at low load (3.5°F, fit to the 24-hr data). Prevents over-cooling toward WB.'},
   {key:'airCap',label:'Air-side reject cap',min:10,max:120,step:0.2,dec:1,unit:'t/(Btu/lb)',desc:'Air-side (Merkel) heat-rejection limit per cell at full fan, scaled by airflow. At low fan the fill is airflow-limited, so leaving water pins near a floor and the approach widens as wet-bulb drops; it is also why two cells beat one at the same fan speed. 29.6, fit to the Sept–Oct trends (was 51, fit to a June 45 Hz run); lower = more airflow-limited.'},
   {key:'fanKneeC',label:'Low-speed airflow loss',min:0,max:0.8,step:0.01,dec:2,desc:'Below the old 33 % fan floor a fan moves less air than its speed says: airflow = speed × (1 − this × (1 − speed/0.33)^shape). 0.36, fit to the fans-on trends after the fan floor in the program dropped to ~17 %: ~26 % less air at 17 %, ~12 % at 30 %. 0 = airflow follows speed.'},
@@ -1269,8 +1273,9 @@ var WATER_SPECS=[
 ];
 var AMB_SPECS=[
   {key:'load',label:'Loop load',min:-200,max:900,step:10,unit:'tons',desc:'Net heat on the condenser-water loop (+ cooling, - heating). Driven by the slider in manual mode, or computed from weather in building mode.'},
-  {key:'wb',label:'Wet-bulb',min:35,max:82,step:1,unit:'°F',desc:'Outdoor wet-bulb — the temperature the open tower can approach. Set by the live weather feed when enabled.'},
-  {key:'oat',label:'OAT',min:0,max:100,step:1,unit:'°F',desc:'Outdoor air dry-bulb. Drives the economizer changeover and the building load in building mode.'}
+  {key:'wb',label:'Wet-bulb',min:10,max:82,step:1,unit:'°F',desc:'Outdoor wet-bulb — the temperature the open tower can approach. Set by the live weather feed when enabled.'},
+  {key:'oat',label:'OAT',min:0,max:100,step:1,unit:'°F',desc:'Outdoor air dry-bulb. Drives the economizer changeover and the building load in building mode.'},
+  {key:'wind',label:'Wind',min:0,max:30,step:0.5,dec:1,unit:'mph',desc:'Wind speed, as an on-site station measures it (the fall median was ~4 mph). With the fans off it adds natural-draft air through the tower, so a windy cold night runs the loop several °F colder than a calm one. Set by the live weather feed when enabled; an open airport station reads windier than a sheltered site.'}
 ];
 var BLD_SPECS=[
   {key:'base24',label:'24/7 base load',min:0,max:150,step:0.1,dec:1,unit:'tons',desc:'Loop heat with no AHU compressor running, before pump heat (the sim adds that itself): CRAC/IT, heat pumps, after-hours. August–November trends: ~29.8 t, flat from 30 to 55 °F OAT.'},
@@ -1402,14 +1407,16 @@ function rhFromDp(Tf,Tdf){                                 // Magnus: °F dry-bu
   return Math.max(1,Math.min(100,100*Math.exp(g(Tdf)-g(Tf))));
 }
 function paintWxStatus(){var s=document.getElementById('wx_status'); if(s)s.textContent=WX.status;}
-function applyWx(oatF,rh,dpF,src,stamp){
+function applyWx(oatF,rh,dpF,src,stamp,windMph){
   if(!Number.isFinite(oatF)||!Number.isFinite(rh))throw new Error(src+' sent no usable temperature/humidity');   // the fetch chain catches it: fallback, then manual
   if(!Number.isFinite(dpF))dpF=null;
   CFG.oat=oatF; CFG.wb=wbStull(oatF,rh);
   if(SLIDER_REFRESH.oat)SLIDER_REFRESH.oat();
   if(SLIDER_REFRESH.wb)SLIDER_REFRESH.wb();
+  if(Number.isFinite(windMph)){ CFG.wind=Math.max(0,windMph); if(SLIDER_REFRESH.wind)SLIDER_REFRESH.wind(); }
   var td=(dpF!=null)?(' · Td '+dpF.toFixed(0)+'°F'):'';
-  WX.status='● '+src+(stamp?(' '+stamp):'')+' — OAT '+oatF.toFixed(0)+'°F'+td+' · RH '+rh.toFixed(0)+'% · WB '+CFG.wb.toFixed(1)+'°F';
+  var wd=Number.isFinite(windMph)?(' · wind '+windMph.toFixed(0)+' mph'):'';
+  WX.status='● '+src+(stamp?(' '+stamp):'')+' — OAT '+oatF.toFixed(0)+'°F'+td+' · RH '+rh.toFixed(0)+'% · WB '+CFG.wb.toFixed(1)+'°F'+wd;
   paintWxStatus();
 }
 function siteReady(){return !!SITE.station || SITE.lat!=null;}
@@ -1456,20 +1463,21 @@ function fetchWx(){
      var rh=p.relativeHumidity&&p.relativeHumidity.value;
      if(rh==null&&dpF!=null)rh=rhFromDp(oatF,dpF);
      if(rh==null)throw new Error('NWS no humidity');
+     var ws=p.windSpeed&&p.windSpeed.value, wMph=(ws!=null)?ws*0.621371:null;   // NWS reports km/h
      var t=p.timestamp?new Date(p.timestamp):null;
-     applyWx(oatF,rh,dpF,SITE.station,t?(z2(t.getUTCHours())+':'+z2(t.getUTCMinutes())+'Z'):'');
+     applyWx(oatF,rh,dpF,SITE.station,t?(z2(t.getUTCHours())+':'+z2(t.getUTCMinutes())+'Z'):'',wMph);
    })
    .catch(function(e){ fetchWxFallback(e); });
 }
 function fetchWxFallback(prev){
   if(!WX.on)return;
   if(SITE.lat==null){ WX.status='\u2715 no coordinates for fallback \u2014 set a location'; WX.on=false; paintWxStatus(); syncWxLockout(); return; }
-  fetch('https://api.open-meteo.com/v1/forecast?latitude='+SITE.lat+'&longitude='+SITE.lon+'&current=temperature_2m,relative_humidity_2m,dew_point_2m&temperature_unit=fahrenheit&timezone=UTC')
+  fetch('https://api.open-meteo.com/v1/forecast?latitude='+SITE.lat+'&longitude='+SITE.lon+'&current=temperature_2m,relative_humidity_2m,dew_point_2m,wind_speed_10m&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=UTC')
    .then(function(r){if(!r.ok)throw new Error('OM HTTP '+r.status);return r.json();})
    .then(function(j){
      var c=j.current||{};
      var lbl=SITE.station?('Open-Meteo ('+SITE.station+' down)'):'Open-Meteo';
-     applyWx(c.temperature_2m,c.relative_humidity_2m,(c.dew_point_2m!=null?c.dew_point_2m:null),lbl,(c.time||'').slice(11,16)+'Z');
+     applyWx(c.temperature_2m,c.relative_humidity_2m,(c.dew_point_2m!=null?c.dew_point_2m:null),lbl,(c.time||'').slice(11,16)+'Z',c.wind_speed_10m);
    })
    .catch(function(e){
      WX.status='\u2715 weather fetch failed ('+((prev&&prev.message)||e.message)+') \u2014 using manual'; WX.on=false;
