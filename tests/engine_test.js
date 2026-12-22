@@ -5,7 +5,7 @@
 // 1. The default plant, both sequences, for a simulated day: the faceplate numbers stay finite and in loose bounds.
 // 2. Every slider at its minimum and at its maximum, both sequences: set it, reset the controllers (what the
 //    Reset button does to them), run on, and the plant state must stay finite.
-// The engine is the code between the "state" and "render" markers, run in a bare context (it never touches the DOM).
+// The engine is the code between the "state" and "render" markers, run on its own (it never touches the DOM).
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -21,8 +21,13 @@ if (a < 0 || b < a) { console.error(`${page}: engine markers not found`); proces
 const script_start = html.indexOf('<script>') + 8;
 const page_script = html.slice(script_start, html.indexOf('</script>', script_start));
 try { new vm.Script(page_script, {filename: 'page'}); } catch (e) { console.error(`FAIL the page script does not compile: ${e.message}`); process.exit(1); }
-const engine = new vm.Script(html.slice(a, b), {filename: 'engine'});
-function fresh() { const ctx = vm.createContext({}); engine.runInContext(ctx); return ctx; }
+// The engine code runs verbatim inside a function, its variables plain locals: much faster than a vm context, where every
+// global lookup is intercepted. One throwaway context run lists the top-level names; fresh() exposes each of them live.
+const code = html.slice(a, b);
+const names = vm.createContext({});
+new vm.Script(code, {filename: 'engine'}).runInContext(names);
+const live = Object.keys(names).map(n => `get ${n}(){return ${n};},set ${n}(v){${n}=v;}`).join(',');
+const fresh = new vm.Script(`(function(){${code}\nreturn {${live}};})`, {filename: 'engine'}).runInThisContext();
 
 // Slider definitions: one object literal per line inside the *_SPECS arrays; the engine value is slider x factor.
 const specs = [];
@@ -73,6 +78,7 @@ for (const seq of seqs) {
     for (const [end, v] of [['min', s.lo], ['max', s.hi]]) {
       const E = fresh(); E.CFG.seq = seq;
       if (!(s.key in E.CFG)) continue;
+      if (s.key.startsWith('lone')) E.CFG.mode = 'single';   // these only act with one cell in service
       run(E, 20);
       E.CFG[s.key] = v;
       run(E, 10);
